@@ -1,4 +1,4 @@
-# -*- coding: cp1255 -*-
+# -*- coding: utf-8 -*-
 import sqlite3
 
 DB_NAME = 'cyber_game.db'
