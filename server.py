@@ -136,6 +136,10 @@ def handle_join_game(data=None):  # שונה: מקבל עכשיו data מהלק�
         is_my_turn = (index == room_turns[assigned_room])
         emit('init_player', {'player_num': player_num, 'is_my_turn': is_my_turn}, room=sid)
 
+    if len(p_list) == 2:  # חדש: אם יש עכשיו בדיוק שני שחקנים בחדר, המשחק יכול להתחיל
+        for sid in p_list:  # חדש: עובר על שני השחקנים בחדר
+            emit('game_ready', {}, room=sid)  # חדש: שולח לכל אחד מהם איתות שהיריב התחבר והמשחק מוכן
+
 @socketio.on('disconnect')
 def handle_disconnect():
     global rooms, player_rooms, room_turns
