@@ -4,11 +4,31 @@ let myPlayerNum = 0;
 let isMyTurn = false;
 let vsComputer = true; // ברירת מחדל: משחק מול מחשב כדי שהכפתורים יעבדו תמיד
 let isOnline = false;
+let opponentReady = false; // חדש: האם יריב כבר התחבר לחדר שלנו (השרת מודיע על כך באירוע game_ready)
+let waitingForBoard = false; // חדש: האם בחרנו סקין ואנחנו כרגע מחכים ליריב, כדי לצייר את הלוח ברגע שיגיע
 
 socket.on('init_player', function (data) { // מקבל מהשרת את מספר השחקן והאם תורו
     myPlayerNum = data.player_num;
     isMyTurn = data.is_my_turn;
 });
+
+// חדש: מציג למשתמש את הודעת התור באנגלית (שלו או לא שלו) לפי המשתנה isMyTurn
+function showOnlineTurn() { // חדש: מגדיר את הפונקציה
+    const torElem = document.getElementById("tor"); // חדש: תופס את האלמנט שמציג את התור
+    if (torElem) { // חדש: רק אם האלמנט קיים בדף
+        torElem.innerHTML = isMyTurn ? "It's your turn" : "It's not your turn"; // חדש: כותב למי התור לפי isMyTurn
+    } // חדש: סוף הבדיקה
+} // חדש: סוף הפונקציה showOnlineTurn
+
+// חדש: השרת מודיע שיש שני שחקנים בחדר, ולכן אפשר להתחיל לשחק
+socket.on('game_ready', function () { // חדש: מאזין לאירוע game_ready מהשרת
+    opponentReady = true; // חדש: זוכר שהיריב התחבר
+    if (waitingForBoard) { // חדש: אם כבר בחרנו סקין ומחכים עם הודעת ההמתנה על המסך
+        waitingForBoard = false; // חדש: מסיים את מצב ההמתנה
+        drawBoard(); // חדש: מצייר את הלוח במקום הודעת ההמתנה
+        showOnlineTurn(); // חדש: מציג למי התור
+    } // חדש: סוף הבדיקה
+}); // חדש: סוף המאזין
 
 socket.on('apply_remote_move', function (data) { // מקבל מהשרת את הלחיצה שבוצעה, תור מי ושומר את זה
     isMyTurn = data.is_my_turn;
@@ -233,9 +253,35 @@ const buttonMapping = {
 };
 let highlightedButtons = []; // מערך לשמירת הכפתורים המודגשים
 
-// שונה: הפונקציה בונה עכשיו את הלוח באותו עיצוב כמו תצוגת ההיסטוריה (div-ים עם אותן מחלקות CSS)
-// במקום טבלת <table>. היא גם מציגה את כפתור חזור כשהמשחק מתחיל.
+// שונה: f עכשיו רק מכינה את המסך. במשחק אונליין היא מחכה ליריב לפני שמציירת את הלוח
 function f() {
+    // מעלים את אזור בחירת מצב המשחק
+    document.getElementById("mode-selector").innerHTML = ""; // מנקה את בחירת המצב
+    setVisible("table-buttons", false); // מסתיר את כפתורי הטבלאות
+    setVisible("back-btn", true); // המשחק התחיל, אז מציגים את כפתור חזור (גם בזמן ההמתנה, כדי שאפשר לבטל)
+
+    if (!vsComputer && isOnline) { // חדש: אם זה משחק אונליין מול אדם אחר
+        socket.emit('join_game', { username: currentUser }); // מכניס אותו לחדר (השרת מתעלם אם כבר בחדר)
+        if (!opponentReady) { // חדש: אם עדיין אין יריב בחדר
+            document.getElementById("play").innerHTML = "<h2 id='waiting-msg'>Waiting for another user to connect...</h2>"; // חדש: מציג הודעת המתנה במקום הלוח
+            document.getElementById("tor").innerHTML = ""; // חדש: מנקה הודעת תור ישנה
+            waitingForBoard = true; // חדש: מסמן שכשהיריב יתחבר צריך לצייר את הלוח
+            return; // חדש: עוצר כאן, בלי לצייר לוח
+        } // חדש: סוף הבדיקה שאין יריב
+        drawBoard(); // חדש: אם היריב כבר מחובר, מציירים את הלוח מיד
+        showOnlineTurn(); // חדש: ומציגים למי התור
+        return; // חדש: יוצאים, כי כבר סיימנו
+    } // חדש: סוף הטיפול במשחק אונליין
+
+    drawBoard(); // חדש: במצב מול מחשב או מקומי מציירים את הלוח מיד
+    // מפעיל את מחוון התורים רק אם זה מצב 1 נגד 1 מקומי
+    if (!vsComputer && !isOnline) {
+        document.getElementById("tor").innerHTML = `The turn of:<br /><img class='skin' src='${picx}' class='pic_tor' />`; // מציג שתור איקס ראשון
+    }
+}
+
+// חדש: הקוד שבונה את הלוח (הועבר מ-f כדי שאפשר יהיה לקרוא לו גם מאוחר יותר, כשהיריב מתחבר)
+function drawBoard() {
     let s = ""; // מחרוזת ה-HTML של הלוח
     let idnum = 0; // מספר הכפתור הנוכחי (0 עד 80)
 
@@ -254,22 +300,7 @@ function f() {
     }
     s += "</div>";
 
-    document.getElementById("play").innerHTML = s; /*מציב את הלוח במקום בחירת הסקין*/
-
-    // מעלים את אזור בחירת מצב המשחק
-    document.getElementById("mode-selector").innerHTML = "";
-    setVisible("table-buttons", false);
-    //document.getElementById("table-buttons").innerHTML = "";
-    //מכניס אותו לחדר
-    if (!vsComputer && isOnline)
-        socket.emit('join_game', { username: currentUser }); // שונה: שולח גם את שם המשתמש (השרת ממילא מתעלם אם השחקן כבר בחדר)
-    // מפעיל את מחוון התורים רק אם זה מצב 1 נגד 1
-    if (!vsComputer && !isOnline) {
-        document.getElementById("tor").innerHTML = `The turn of:<br /><img class='skin' src='${picx}' class='pic_tor' />`;
-    }
-
-    // חדש: המשחק התחיל, אז מציגים את כפתור חזור (במסך ההתחלתי הוא מוסתר)
-    setVisible("back-btn", true);
+    document.getElementById("play").innerHTML = s; // מציב את הלוח במקום בחירת הסקין / הודעת ההמתנה
 }
 
 let t_id;
@@ -972,6 +1003,8 @@ function showRestartButton() {
 function resetGame() {
     // חדש: מבטל מהלך מחשב שעוד לא בוצע (ה-800ms), כדי שלא ייפול על המשחק הבא
     clearTimeout(botTimer);
+    opponentReady = false; // חדש: מאפס את הידיעה שיש יריב, כי יוצאים מהחדר
+    waitingForBoard = false; // חדש: מבטל מצב המתנה אם היינו בו (למשל לחצנו חזור בזמן ההמתנה)
 
     // חדש: מודיע לשרת שעוזבים את החדר, כדי שאפשר יהיה להתחיל משחק אונליין חדש (אחרת השרת חושב שאנחנו עדיין בחדר הישן)
     socket.emit('leave_game'); // חדש: אם לא היינו בחדר (למשל חזרה מטבלה) השרת פשוט מתעלם
